@@ -194,6 +194,11 @@ jobs:
           name: mac
           path: upload/
           retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-mac
+          path: pkgpipe/
+          retention-days: 1
 
   mac-test:
     if: contains(format(' {0} ', inputs.jobs), ' mac-test ')
@@ -267,6 +272,11 @@ jobs:
         with:
           name: linux
           path: upload/
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-linux
+          path: pkgpipe/
           retention-days: 1
 
   linux-lint:
@@ -423,15 +433,16 @@ jobs:
           retention-days: 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: pipe-windows
-          path: pipe/
+          name: pipe-pkg-windows
+          path: pkgpipe/
           retention-days: 1
 
-  # Defender on a Windows machine over the packages: the windows job's, or (jobs "windows-scan",
-  # opts "scan-release=<tag>") ones already built, from a release of this repository.
-  windows-scan:
-    needs: windows
-    if: ${{ !cancelled() && (needs.windows.result == 'success' || contains(format(' {0} ', inputs.jobs), ' windows-scan ')) }}
+  # Defender on a Windows machine over every system's packages, unpacked: the windows, linux and mac
+  # jobs', or (jobs "scan", opts "scan-release=<tag>") ones already built, from a release of this
+  # repository.
+  scan:
+    needs: [windows, linux, mac]
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.linux.result == 'success' || needs.mac.result == 'success' || contains(format(' {0} ', inputs.jobs), ' scan ')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -444,24 +455,25 @@ jobs:
           SRC_REPO: ${{ secrets.SRC_REPO }}
         run: bash ci/source.sh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: needs.windows.result == 'success'
+        if: ${{ !contains(format(' {0} ', inputs.jobs), ' scan ') }}
         with:
-          name: pipe-windows
-          path: pipe
+          pattern: pipe-pkg-*
+          path: pkgpipe
+          merge-multiple: true
       - name: Scan
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows-scan
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh scan
       - name: Pack
         if: always()
         env:
-          NAME: windows-scan
+          NAME: scan
         run: bash ci/pack.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: windows-scan
+          name: scan
           path: upload/
           retention-days: 1
 
