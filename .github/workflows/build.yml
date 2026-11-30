@@ -421,6 +421,49 @@ jobs:
           name: windows
           path: upload/
           retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-windows
+          path: pipe/
+          retention-days: 1
+
+  # Defender on a Windows machine over the packages: the windows job's, or (jobs "windows-scan",
+  # opts "scan-release=<tag>") ones already built, from a release of this repository.
+  windows-scan:
+    needs: windows
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || contains(format(' {0} ', inputs.jobs), ' windows-scan ')) }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.windows.result == 'success'
+        with:
+          name: pipe-windows
+          path: pipe
+      - name: Scan
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows-scan
+      - name: Pack
+        if: always()
+        env:
+          NAME: windows-scan
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-scan
+          path: upload/
+          retention-days: 1
 
   windows-test:
     if: contains(format(' {0} ', inputs.jobs), ' windows-test ')
