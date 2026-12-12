@@ -613,3 +613,71 @@ jobs:
           name: windows-test
           path: upload/
           retention-days: 1
+
+  try-windows:
+    if: contains(format(' {0} ', inputs.jobs), ' try-windows ')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - name: Try
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh try-windows
+      - name: Pack
+        if: always()
+        env:
+          NAME: try-${{ matrix.os }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: try-${{ matrix.os }}
+          path: upload/
+          retention-days: 1
+
+  try-mac:
+    if: contains(format(' {0} ', inputs.jobs), ' try-mac ')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - name: Try
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh try-mac
+      - name: Pack
+        if: always()
+        env:
+          NAME: try-${{ matrix.os }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: try-${{ matrix.os }}
+          path: upload/
+          retention-days: 1
