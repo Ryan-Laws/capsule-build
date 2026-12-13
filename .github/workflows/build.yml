@@ -280,6 +280,53 @@ jobs:
           path: pkgpipe/
           retention-days: 1
 
+  linux-arm64:
+    if: contains(format(' {0} ', inputs.jobs), ' linux ') || contains(format(' {0} ', inputs.jobs), ' linux-arm64 ')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust -> target/linux-u22
+          key: linux-arm64
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo-tools
+          key: tools-linux-arm64-1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/image
+          key: image-arm64-${{ hashFiles('src/packaging/linux/Dockerfile', 'src/rust/rust-toolchain.toml') }}
+      - name: Build
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux
+      - name: Pack
+        if: always()
+        env:
+          NAME: linux-arm64
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: linux-arm64
+          path: upload/
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-linux-arm64
+          path: pkgpipe/
+          retention-days: 1
+
   linux-lint:
     if: contains(format(' {0} ', inputs.jobs), ' linux-test ')
     runs-on: ubuntu-24.04
@@ -438,12 +485,12 @@ jobs:
           path: pkgpipe/
           retention-days: 1
 
-  # Defender on a Windows machine over the packages, unpacked: the windows and linux jobs' (the mac
+  # Defender on a Windows machine over the packages, unpacked: the windows and linux (both) jobs' (the mac
   # job's in scan-mac, so neither waits for the other), or (jobs "scan", opts "scan-release=<tag>") ones
   # already built, from a release of this repository.
   scan:
-    needs: [windows, linux]
-    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.linux.result == 'success' || contains(format(' {0} ', inputs.jobs), ' scan ')) }}
+    needs: [windows, linux, linux-arm64]
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.linux.result == 'success' || needs.linux-arm64.result == 'success' || contains(format(' {0} ', inputs.jobs), ' scan ')) }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -583,6 +630,41 @@ jobs:
           path: upload/
           retention-days: 1
 
+  linux-arm64-update:
+    if: contains(format(' {0} ', inputs.jobs), ' linux-arm64-update ')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          key: linux-arm64-update
+          cache-on-failure: true
+      - name: Update
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux-update
+      - name: Pack
+        if: always()
+        env:
+          NAME: linux-arm64-update
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: linux-arm64-update
+          path: upload/
+          retention-days: 1
+
   windows-test:
     if: contains(format(' {0} ', inputs.jobs), ' windows-test ')
     runs-on: windows-2025
@@ -701,6 +783,58 @@ jobs:
           path: upload/
           retention-days: 1
 
+  try-linux-arm64-list:
+    if: contains(format(' {0} ', inputs.jobs), ' try-linux-arm64 ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      systems: ${{ steps.list.outputs.systems }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - id: list
+        run: echo "systems=$(bash src/infra/odd-systems.sh list --arm64 | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  try-linux-arm64:
+    needs: try-linux-arm64-list
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(needs.try-linux-arm64-list.outputs.systems) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - name: Try
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh try-linux ${{ matrix.system }}
+      - name: Pack
+        if: always()
+        env:
+          NAME: try-linux-arm64-${{ matrix.system }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: try-linux-arm64-${{ matrix.system }}
+          path: upload/
+          retention-days: 1
+
   try-mac:
     if: contains(format(' {0} ', inputs.jobs), ' try-mac ')
     strategy:
@@ -732,102 +866,5 @@ jobs:
         if: always()
         with:
           name: try-${{ matrix.os }}
-          path: upload/
-          retention-days: 1
-
-  srv-client:
-    if: contains(format(' {0} ', inputs.jobs), ' srv-try ')
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x64, arm64]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: ci
-      - name: Source
-        env:
-          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
-          SRC_REPO: ${{ secrets.SRC_REPO }}
-        run: bash ci/source.sh
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: src/rust
-          key: srv-client-${{ matrix.arch }}
-          cache-on-failure: true
-      - name: Build
-        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh srv-client ${{ matrix.arch }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipe-srv-client-${{ matrix.arch }}
-          path: pipe/
-          retention-days: 1
-      - name: Pack
-        if: always()
-        env:
-          NAME: srv-client-${{ matrix.arch }}
-        run: bash ci/pack.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: srv-client-${{ matrix.arch }}
-          path: upload/
-          retention-days: 1
-
-  srv-list:
-    if: contains(format(' {0} ', inputs.jobs), ' srv-try ')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      systems: ${{ steps.list.outputs.systems }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: ci
-      - name: Source
-        env:
-          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
-          SRC_REPO: ${{ secrets.SRC_REPO }}
-        run: bash ci/source.sh
-      - id: list
-        run: echo "systems=$(bash src/packaging/cloud/job.sh srv-list)" >> "$GITHUB_OUTPUT"
-
-  srv-try:
-    needs: [srv-list, srv-client]
-    if: ${{ !cancelled() && needs.srv-list.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.srv-list.outputs.systems) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: ci
-      - name: Source
-        env:
-          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
-          SRC_REPO: ${{ secrets.SRC_REPO }}
-        run: bash ci/source.sh
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: pipe-srv-client-${{ matrix.arch }}
-          path: pipe/
-      - name: Try
-        env:
-          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
-        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh srv-try ${{ matrix.system }} ${{ matrix.arch }}
-      - name: Pack
-        if: always()
-        env:
-          NAME: srv-${{ matrix.system }}-${{ matrix.arch }}
-        run: bash ci/pack.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: srv-${{ matrix.system }}-${{ matrix.arch }}
           path: upload/
           retention-days: 1

@@ -16,5 +16,6 @@ git -C "$ws/src" fetch -q --depth 1 origin "$SHA" >/dev/null 2>&1 || ok=0
 [ "$ok" = 0 ] || git -C "$ws/src" checkout -q FETCH_HEAD >/dev/null 2>&1 || ok=0
 rm -f "$k/id"
 [ "$ok" = 1 ] || { echo "source: not fetched"; exit 1; }
+command -v rustup >/dev/null || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none >/dev/null 2>&1 && echo "$HOME/.cargo/bin" >> "${GITHUB_PATH:?}" && export PATH="$HOME/.cargo/bin:$PATH"; } || { echo "source: no rustup"; exit 1; }
 ( cd "$ws/src/rust" && rustup toolchain install ) >/dev/null 2>&1 || { echo "source: no toolchain"; exit 1; }
 echo "source: ready"
