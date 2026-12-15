@@ -116,7 +116,7 @@ jobs:
           retention-days: 1
 
   mac-hands:
-    if: contains(format(' {0} ', inputs.jobs), ' mac ')
+    if: contains(format(' {0} ', inputs.jobs), ' mac ') || contains(format(' {0} ', inputs.jobs), ' windows ') || contains(format(' {0} ', inputs.jobs), ' linux ') || contains(format(' {0} ', inputs.jobs), ' linux-arm64 ')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -262,6 +262,7 @@ jobs:
       - name: Build
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux
       - name: Pack
         if: always()
@@ -309,6 +310,7 @@ jobs:
       - name: Build
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux
       - name: Pack
         if: always()
@@ -467,6 +469,7 @@ jobs:
       - name: Build
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows
       - name: Pack
         if: always()
