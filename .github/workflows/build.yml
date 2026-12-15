@@ -16,6 +16,8 @@ on:
         default: ""
       decoys:
         default: ""
+      release:
+        default: ""
 
 permissions:
   contents: read
@@ -560,6 +562,55 @@ jobs:
         if: always()
         with:
           name: scan-mac
+          path: upload/
+          retention-days: 1
+
+  # Everything sealed for its release, with the patches from the versions before, put on a release of this
+  # repository for the releases repository to take; after the build's own jobs, or (opts "out-run=<run>") of
+  # an earlier run's packages.
+  out:
+    needs: [windows, linux, linux-arm64, mac, scan, scan-mac]
+    if: ${{ !cancelled() && contains(format(' {0} ', inputs.jobs), ' out ') && (contains(inputs.opts, 'out-run=') || (needs.windows.result == 'success' && needs.linux.result == 'success' && needs.linux-arm64.result == 'success' && needs.mac.result == 'success' && needs.scan.result == 'success' && needs.scan-mac.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          key: out
+          cache-on-failure: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !contains(inputs.opts, 'out-run=') }}
+        with:
+          pattern: pipe-pkg-*
+          path: pkgpipe
+          merge-multiple: true
+      - name: Out
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh out
+      - name: Pack
+        if: always()
+        env:
+          NAME: out
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: out
           path: upload/
           retention-days: 1
 
