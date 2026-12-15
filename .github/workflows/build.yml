@@ -491,7 +491,7 @@ jobs:
   scan:
     needs: [windows, linux, linux-arm64]
     if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.linux.result == 'success' || needs.linux-arm64.result == 'success' || contains(format(' {0} ', inputs.jobs), ' scan ')) }}
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -528,7 +528,7 @@ jobs:
   scan-mac:
     needs: mac
     if: ${{ !cancelled() && needs.mac.result == 'success' }}
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
