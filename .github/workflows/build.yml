@@ -18,6 +18,8 @@ on:
         default: ""
       release:
         default: ""
+      mac:
+        default: "macos-15"
 
 permissions:
   contents: read
@@ -205,7 +207,7 @@ jobs:
 
   mac-test:
     if: contains(format(' {0} ', inputs.jobs), ' mac-test ')
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
