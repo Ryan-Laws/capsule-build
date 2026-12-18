@@ -43,7 +43,7 @@ env:
 jobs:
   mac-arm64:
     if: contains(format(' {0} ', inputs.jobs), ' mac ')
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,6 +54,13 @@ jobs:
           SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
           SRC_REPO: ${{ secrets.SRC_REPO }}
         run: bash ci/source.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src/rust
@@ -82,7 +89,7 @@ jobs:
 
   mac-x64:
     if: contains(format(' {0} ', inputs.jobs), ' mac ') && contains(format(' {0} ', inputs.opts), ' universal ')
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -93,6 +100,13 @@ jobs:
           SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
           SRC_REPO: ${{ secrets.SRC_REPO }}
         run: bash ci/source.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src/rust
@@ -159,7 +173,7 @@ jobs:
   mac:
     needs: [mac-arm64, mac-x64, mac-hands]
     if: ${{ !cancelled() && needs.mac-arm64.result == 'success' && needs.mac-hands.result == 'success' && (needs.mac-x64.result == 'success' || needs.mac-x64.result == 'skipped') }}
-    runs-on: macos-15
+    runs-on: ${{ contains(format(' {0} ', inputs.opts), ' shots ') && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -175,12 +189,21 @@ jobs:
           pattern: pipe-mac-*
           path: pipe
           merge-multiple: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: runner.os == 'macOS'
         with:
           workspaces: src/rust
           key: mac
           cache-on-failure: true
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: runner.os == 'macOS'
         with:
           path: ~/.cargo-tools
           key: tools-mac-1
@@ -570,13 +593,12 @@ jobs:
           retention-days: 1
 
   # Everything sealed for its release, with the patches from the versions before, put on a release of this
-  # repository for the releases repository to take; after the build's own jobs, or (opts "out-run=<run>") of
-  # an earlier run's packages.
+  # repository for the releases repository to take; the build's own packages, taken as their jobs upload
+  # them (it starts with them and gets ready meanwhile), or (opts "out-run=<run>") an earlier run's.
   out:
-    needs: [windows, linux, linux-arm64, mac]
-    if: ${{ !cancelled() && contains(format(' {0} ', inputs.jobs), ' out ') && (contains(inputs.opts, 'out-run=') || (needs.windows.result == 'success' && needs.linux.result == 'success' && needs.linux-arm64.result == 'success' && needs.mac.result == 'success')) }}
+    if: ${{ contains(format(' {0} ', inputs.jobs), ' out ') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write
       actions: read
@@ -594,12 +616,6 @@ jobs:
           workspaces: src/rust
           key: out
           cache-on-failure: true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !contains(inputs.opts, 'out-run=') }}
-        with:
-          pattern: pipe-pkg-*
-          path: pkgpipe
-          merge-multiple: true
       - name: Out
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
