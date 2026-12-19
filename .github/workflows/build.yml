@@ -66,6 +66,10 @@ jobs:
           workspaces: src/rust
           key: mac-arm64
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Build
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
@@ -112,6 +116,10 @@ jobs:
           workspaces: src/rust
           key: mac-x64
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-x64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Build
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
@@ -246,6 +254,10 @@ jobs:
           workspaces: src/rust
           key: mac-test
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-test-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Test
         run: bash src/packaging/cloud/job.sh mac-test
       - name: Pack
@@ -278,6 +290,10 @@ jobs:
           workspaces: src/rust -> target/linux-u22
           key: linux
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/linux-u22/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-linux-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo-tools
@@ -326,6 +342,10 @@ jobs:
           workspaces: src/rust -> target/linux-u22
           key: linux-arm64
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/linux-u22/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-linux-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo-tools
@@ -410,6 +430,10 @@ jobs:
           workspaces: src/rust
           key: windows
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-windows-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -680,6 +704,10 @@ jobs:
           workspaces: src/rust
           key: windows-test
           cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-windows-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Test
         run: bash src/packaging/cloud/job.sh windows-test
       - name: Pack
