@@ -539,6 +539,55 @@ jobs:
           path: upload/
           retention-days: 1
 
+  # The patches to one system's packages, each on a machine of its own. One that fails: the out job makes them.
+  patches:
+    name: patches-${{ matrix.system }}
+    if: ${{ contains(format(' {0} ', inputs.jobs), ' out ') }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows, linux, linux-arm64, mac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          key: patches
+          save-if: ${{ matrix.system == 'linux' }}
+      - name: Patches
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh patches ${{ matrix.system }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-delta-${{ matrix.system }}
+          path: deltapipe/
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Pack
+        if: always()
+        env:
+          NAME: patches-${{ matrix.system }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: patches-${{ matrix.system }}
+          path: upload/
+          retention-days: 1
+
   # Everything sealed for its release, with the patches from the versions before, put on a release of this
   # repository for the releases repository to take; the build's own packages, taken as their jobs upload
   # them (it starts with them and gets ready meanwhile), or (opts "out-run=<run>") an earlier run's.
