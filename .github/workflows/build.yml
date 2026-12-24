@@ -20,6 +20,8 @@ on:
         default: ""
       mac:
         default: "macos-15"
+      walks:
+        default: "[]"
 
 permissions:
   contents: read
@@ -259,7 +261,10 @@ jobs:
           path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
           key: sherpa-mac-test-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Test
-        run: bash src/packaging/cloud/job.sh mac-test
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh mac-test
       - name: Pack
         if: always()
         env:
@@ -269,6 +274,46 @@ jobs:
         if: always()
         with:
           name: mac-test
+          path: upload/
+          retention-days: 1
+
+  linux-test:
+    name: linux-test-${{ strategy.job-index }}
+    if: contains(format(' {0} ', inputs.jobs), ' linux-test ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(inputs.walks) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          shared-key: linux-test-${{ startsWith(matrix.walk, 'test') && 'tests' || startsWith(matrix.walk, 'xwin') && 'xwin' || 'clippy' }}
+          save-if: ${{ startsWith(matrix.walk, 'clippy') || startsWith(matrix.walk, 'test') && contains(matrix.walk, 'capsule-app') }}
+          cache-on-failure: true
+      - name: Test
+        env:
+          WALK: ${{ matrix.walk }}
+        run: bash src/packaging/cloud/job.sh linux-test
+      - name: Pack
+        if: always()
+        env:
+          NAME: linux-test-${{ strategy.job-index }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: linux-test-${{ strategy.job-index }}
           path: upload/
           retention-days: 1
 
@@ -758,7 +803,10 @@ jobs:
           path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
           key: sherpa-windows-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
       - name: Test
-        run: bash src/packaging/cloud/job.sh windows-test
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows-test
       - name: Pack
         if: always()
         env:
@@ -770,6 +818,445 @@ jobs:
           name: windows-test
           path: upload/
           retention-days: 1
+
+  app-mac:
+    if: contains(format(' {0} ', inputs.jobs), ' app-mac ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Look
+        id: look
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && mkdir -p making && echo > making/mark && bash src/packaging/cloud/job.sh app-look mac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.look.outputs.make == 'yes'
+        with:
+          name: pipe-making-mac-${{ steps.look.outputs.value }}
+          path: making/
+          retention-days: 1
+      - name: Ask
+        id: ask
+        if: steps.look.outputs.make == 'yes'
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-look mac marked
+      - name: Toolchain
+        if: steps.ask.outputs.make == 'yes'
+        run: cd src/rust && rustup toolchain install > /dev/null 2>&1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          workspaces: src/rust
+          key: app-mac
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-x64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Build
+        if: steps.ask.outputs.make == 'yes'
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-build mac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          name: pipe-app-mac-${{ steps.look.outputs.value }}
+          path: pipe/
+          retention-days: 3
+      - name: Pack
+        if: always()
+        env:
+          NAME: app-mac
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: app-mac
+          path: upload/
+          retention-days: 1
+
+  app-mac-arm:
+    if: contains(format(' {0} ', inputs.jobs), ' app-mac-arm ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Look
+        id: look
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && mkdir -p making && echo > making/mark && bash src/packaging/cloud/job.sh app-look mac-arm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.look.outputs.make == 'yes'
+        with:
+          name: pipe-making-mac-arm-${{ steps.look.outputs.value }}
+          path: making/
+          retention-days: 1
+      - name: Ask
+        id: ask
+        if: steps.look.outputs.make == 'yes'
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-look mac-arm marked
+      - name: Toolchain
+        if: steps.ask.outputs.make == 'yes'
+        run: cd src/rust && rustup toolchain install > /dev/null 2>&1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          workspaces: src/rust
+          key: app-mac-arm
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Build
+        if: steps.ask.outputs.make == 'yes'
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-build mac-arm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          name: pipe-app-mac-arm-${{ steps.look.outputs.value }}
+          path: pipe/
+          retention-days: 3
+      - name: Pack
+        if: always()
+        env:
+          NAME: app-mac-arm
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: app-mac-arm
+          path: upload/
+          retention-days: 1
+
+  walk-mac:
+    name: walk-mac-${{ strategy.job-index }}
+    needs: app-mac
+    if: ${{ !cancelled() && contains(format(' {0} ', inputs.jobs), ' walk-mac ') && needs.app-mac.result == 'success' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(inputs.walks) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Walk
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          WALK: ${{ matrix.walk }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh walk-mac
+      - name: Pack
+        if: always()
+        env:
+          NAME: walk-mac-${{ strategy.job-index }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: sent
+        if: always()
+        continue-on-error: true
+        with:
+          name: walk-mac-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+      - name: Wait to upload again
+        if: always() && steps.sent.outcome == 'failure'
+        shell: bash
+        run: sleep 120
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.sent.outcome == 'failure'
+        with:
+          name: walk-mac-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+          overwrite: true
+
+  app-windows:
+    if: contains(format(' {0} ', inputs.jobs), ' app-windows ')
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Look
+        id: look
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && mkdir -p making && echo > making/mark && bash src/packaging/cloud/job.sh app-look windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.look.outputs.make == 'yes'
+        with:
+          name: pipe-making-windows-${{ steps.look.outputs.value }}
+          path: making/
+          retention-days: 1
+      - name: Ask
+        id: ask
+        if: steps.look.outputs.make == 'yes'
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-look windows marked
+      - name: Toolchain
+        if: steps.ask.outputs.make == 'yes'
+        run: cd src/rust && rustup toolchain install > /dev/null 2>&1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          workspaces: src/rust
+          key: app-windows
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-windows-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Build
+        if: steps.ask.outputs.make == 'yes'
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-build windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          name: pipe-app-windows-${{ steps.look.outputs.value }}
+          path: pipe/
+          retention-days: 3
+      - name: Pack
+        if: always()
+        env:
+          NAME: app-windows
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: app-windows
+          path: upload/
+          retention-days: 1
+
+  walk-windows:
+    name: walk-windows-${{ strategy.job-index }}
+    needs: app-windows
+    if: ${{ !cancelled() && contains(format(' {0} ', inputs.jobs), ' walk-windows ') && needs.app-windows.result == 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(inputs.walks) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Walk
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          WALK: ${{ matrix.walk }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh walk-windows
+      - name: Pack
+        if: always()
+        env:
+          NAME: walk-windows-${{ strategy.job-index }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: sent
+        if: always()
+        continue-on-error: true
+        with:
+          name: walk-windows-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+      - name: Wait to upload again
+        if: always() && steps.sent.outcome == 'failure'
+        shell: bash
+        run: sleep 120
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.sent.outcome == 'failure'
+        with:
+          name: walk-windows-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+          overwrite: true
+
+  app-linux-arm64:
+    if: contains(format(' {0} ', inputs.jobs), ' app-linux-arm64 ')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Look
+        id: look
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && mkdir -p making && echo > making/mark && bash src/packaging/cloud/job.sh app-look linux-arm64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.look.outputs.make == 'yes'
+        with:
+          name: pipe-making-linux-arm64-${{ steps.look.outputs.value }}
+          path: making/
+          retention-days: 1
+      - name: Ask
+        id: ask
+        if: steps.look.outputs.make == 'yes'
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-look linux-arm64 marked
+      - name: Toolchain
+        if: steps.ask.outputs.make == 'yes'
+        run: cd src/rust && rustup toolchain install > /dev/null 2>&1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          workspaces: src/rust
+          key: app-linux-arm64
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-linux-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Build
+        if: steps.ask.outputs.make == 'yes'
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh app-build linux-arm64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ask.outputs.make == 'yes'
+        with:
+          name: pipe-app-linux-arm64-${{ steps.look.outputs.value }}
+          path: pipe/
+          retention-days: 3
+      - name: Pack
+        if: always()
+        env:
+          NAME: app-linux-arm64
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: app-linux-arm64
+          path: upload/
+          retention-days: 1
+
+  walk-linux-arm64:
+    name: walk-linux-arm64-${{ strategy.job-index }}
+    needs: app-linux-arm64
+    if: ${{ !cancelled() && contains(format(' {0} ', inputs.jobs), ' walk-linux-arm64 ') && contains(fromJSON('["success", "skipped"]'), needs.app-linux-arm64.result) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(inputs.walks) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Walk
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          WALK: ${{ matrix.walk }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh walk-linux-arm64
+      - name: Pack
+        if: always()
+        env:
+          NAME: walk-linux-arm64-${{ strategy.job-index }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: sent
+        if: always()
+        continue-on-error: true
+        with:
+          name: walk-linux-arm64-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+      - name: Wait to upload again
+        if: always() && steps.sent.outcome == 'failure'
+        shell: bash
+        run: sleep 120
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.sent.outcome == 'failure'
+        with:
+          name: walk-linux-arm64-${{ strategy.job-index }}
+          path: upload/
+          retention-days: 1
+          overwrite: true
 
   try-windows:
     if: contains(format(' {0} ', inputs.jobs), ' try-windows ')
