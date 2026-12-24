@@ -819,6 +819,36 @@ jobs:
           path: upload/
           retention-days: 1
 
+  windows-mxc:
+    if: contains(format(' {0} ', inputs.jobs), ' windows-mxc ')
+    runs-on: windows-11-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - name: Test
+        env:
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows-mxc
+      - name: Pack
+        if: always()
+        env:
+          NAME: windows-mxc
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-mxc
+          path: upload/
+          retention-days: 1
+
   app-mac:
     if: contains(format(' {0} ', inputs.jobs), ' app-mac ')
     runs-on: ubuntu-24.04
