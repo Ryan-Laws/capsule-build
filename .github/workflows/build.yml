@@ -264,7 +264,35 @@ jobs:
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh mac-test
+        id: begin
+        run: bash ci/tools.sh && bash ci/progress.sh start bash src/packaging/cloud/job.sh mac-test
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
       - name: Pack
         if: always()
         env:
@@ -276,6 +304,231 @@ jobs:
           name: mac-test
           path: upload/
           retention-days: 1
+
+  mac-tests-make:
+    name: mac-tests-make-${{ matrix.walk }}
+    if: contains(format(' {0} ', inputs.jobs), ' mac-tests ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: [app, core]
+    outputs:
+      programs: ${{ steps.make.outputs.programs }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          key: mac-tests-${{ matrix.walk }}
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Make
+        env:
+          WALK: ${{ matrix.walk }}
+        id: begin
+        run: bash ci/tools.sh && bash ci/progress.sh start bash src/packaging/cloud/job.sh mac-tests-make
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        id: make
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() && steps.make.outputs.programs == 'yes' }}
+        with:
+          name: pipe-mac-tests-${{ matrix.walk }}
+          path: pipe/
+          retention-days: 1
+      - name: Pack
+        if: always()
+        env:
+          NAME: mac-tests-make-${{ matrix.walk }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mac-tests-make-${{ matrix.walk }}
+          path: upload/
+          retention-days: 1
+
+
+  mac-tests-clippy:
+    if: contains(format(' {0} ', inputs.jobs), ' mac-tests ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+        run: bash ci/source.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/capsule-mac-cross/dl
+            ~/.cache/capsule-mac-cross/bin
+          key: mac-cross-${{ hashFiles('src/packaging/mac-cross.sh') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src/rust
+          key: mac-tests-clippy
+          cache-on-failure: true
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: src/rust/target/sherpa-onnx-prebuilt/*.tar.bz2
+          key: sherpa-mac-arm64-${{ hashFiles('src/rust/crates/capsule-voice/Cargo.toml') }}
+      - name: Test
+        id: begin
+        run: bash ci/tools.sh && bash ci/progress.sh start bash src/packaging/cloud/job.sh mac-tests-clippy
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
+      - name: Pack
+        if: always()
+        env:
+          NAME: mac-tests-clippy
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mac-tests-clippy
+          path: upload/
+          retention-days: 1
+
+
+  mac-tests:
+    name: mac-tests-${{ matrix.walk }}
+    needs: mac-tests-make
+    if: ${{ !cancelled() && needs.mac-tests-make.outputs.programs == 'yes' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(inputs.walks) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+      - name: Source
+        env:
+          SRC_SSH_KEY: ${{ secrets.SRC_SSH_KEY }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          NO_TOOLCHAIN: "1"
+        run: bash ci/source.sh
+      - name: Test
+        env:
+          WALK: ${{ matrix.walk }}
+          PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        id: begin
+        run: bash ci/tools.sh && bash ci/progress.sh start bash src/packaging/cloud/job.sh mac-tests
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
+      - name: Pack
+        if: always()
+        env:
+          NAME: mac-tests-${{ matrix.walk }}
+        run: bash ci/pack.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mac-tests-${{ matrix.walk }}
+          path: upload/
+          retention-days: 1
+
 
   linux-test:
     name: linux-test-${{ strategy.job-index }}
@@ -304,7 +557,35 @@ jobs:
       - name: Test
         env:
           WALK: ${{ matrix.walk }}
-        run: bash src/packaging/cloud/job.sh linux-test
+        id: begin
+        run: bash ci/progress.sh start bash src/packaging/cloud/job.sh linux-test
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
       - name: Pack
         if: always()
         env:
@@ -841,7 +1122,35 @@ jobs:
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows-test
+        id: begin
+        run: bash ci/tools.sh && bash ci/progress.sh start bash src/packaging/cloud/job.sh windows-test
+      - name: 1 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 1 8
+      - name: 2 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 2 8
+      - name: 3 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 3 8
+      - name: 4 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 4 8
+      - name: 5 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 5 8
+      - name: 6 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 6 8
+      - name: 7 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 7 8
+      - name: 8 / 8
+        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh 8 8
+      - name: Result
+        if: ${{ always() && steps.begin.outcome == 'success' }}
+        run: bash ci/progress.sh end
       - name: Pack
         if: always()
         env:
