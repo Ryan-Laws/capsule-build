@@ -41,6 +41,7 @@ env:
   DECOYS: ${{ inputs.decoys }}
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
+  __CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT: "1"
 
 jobs:
   mac-arm64:
@@ -221,6 +222,11 @@ jobs:
         env:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh mac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-mac
+          path: pkgpipe/
+          retention-days: 1
       - name: Pack
         if: always()
         env:
@@ -231,11 +237,6 @@ jobs:
         with:
           name: mac
           path: upload/
-          retention-days: 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipe-pkg-mac
-          path: pkgpipe/
           retention-days: 1
 
   mac-test:
@@ -633,6 +634,11 @@ jobs:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-linux
+          path: pkgpipe/
+          retention-days: 1
       - name: Pack
         if: always()
         env:
@@ -643,11 +649,6 @@ jobs:
         with:
           name: linux
           path: upload/
-          retention-days: 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipe-pkg-linux
-          path: pkgpipe/
           retention-days: 1
 
   linux-arm64:
@@ -685,6 +686,11 @@ jobs:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh linux
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-linux-arm64
+          path: pkgpipe/
+          retention-days: 1
       - name: Pack
         if: always()
         env:
@@ -695,11 +701,6 @@ jobs:
         with:
           name: linux-arm64
           path: upload/
-          retention-days: 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipe-pkg-linux-arm64
-          path: pkgpipe/
           retention-days: 1
 
   shaders:
@@ -771,6 +772,11 @@ jobs:
           PIPE_AGE_KEY: ${{ secrets.PIPE_AGE_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: bash ci/tools.sh && bash src/packaging/cloud/job.sh windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pipe-pkg-windows
+          path: pkgpipe/
+          retention-days: 1
       - name: Pack
         if: always()
         env:
@@ -781,11 +787,6 @@ jobs:
         with:
           name: windows
           path: upload/
-          retention-days: 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipe-pkg-windows
-          path: pkgpipe/
           retention-days: 1
 
   # Defender on a Windows machine over the packages, unpacked: the windows and linux (both) jobs' (the mac
